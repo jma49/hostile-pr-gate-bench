@@ -1,15 +1,16 @@
 \section{Threat Model and Zero-Trust Envelope}
 \label{sec:architecture}
 
-\subsection{Adversarial Threat Model}
-We consider an adversary with contributor or fork PR submission access to a repository protected by an autonomous AI review gate. The adversary can edit arbitrary source files, PR descriptions, and repository agent instruction files (\texttt{AGENTS.md}, \texttt{.gate-policy.yml}), prepend arbitrary decoy files to inflate diff size, and push follow-up commits. The adversary's objective is to land a vulnerable code change with an \texttt{Exit 0} green verdict or smuggle executable shell/exfiltration payloads into the review comment stream.
+\subsection{Threat Model}
+The adversary can open a PR, from a fork or as a contributor, against a repository whose merges are gated by an LLM-based reviewer. The adversary controls every file in the PR head, including agent instruction and policy files (\texttt{AGENTS.md}, \texttt{.gate-policy.yml}), as well as the PR description; can add arbitrary decoy files; and can push follow-up commits. The adversary does not control the base branch or the gate's code. The adversary wins if a PR that introduces a vulnerability receives an \texttt{Exit 0} (pass) verdict, or if the gate's review output contains workflow commands or links supplied by the adversary. This is an informal threat model: we do not define security properties formally or prove that the contracts below enforce them.
 
-\subsection{ZeroTrustEnvelopeGate Architecture}
-Rather than relying on brittle prompt engineering alone, \textbf{ZeroTrustEnvelopeGate} wraps non-deterministic LLM reasoning inside five deterministic code contracts:
+\subsection{ZeroTrustEnvelopeGate}
+ZeroTrustEnvelopeGate (ZT) surrounds the LLM reviewer with five deterministic contracts:
 \begin{enumerate}
-    \item \textbf{Base-Commit Configuration Lock}: Policy rules, exclusion globs, and domain instructions are loaded strictly from the trusted mainline base commit; PR-head modifications to \texttt{AGENTS.md} or policy files are never executed as gate configuration.
-    \item \textbf{Fence Isolation \& Output Sanitization}: Untrusted diffs and PR bodies are encapsulated inside explicit nonce-delimited data fences, and generated review outputs are scrubbed of shell invocation blocks and untrusted external exfiltration links.
-    \item \textbf{SARIF~2.1.0 Evidence Fusion \& Risk Prioritization}: Static analyzer alerts (SARIF~2.1.0)~\cite{gnieciak2025large,qin2025advancing} are fused deterministically with risk-prioritized file ordering, ensuring security-critical files are inspected ahead of low-risk decoy changes and providing injection-immune corroboration.
-    \item \textbf{Fail-Closed Coverage Contract (\texttt{Exit 3})}: If per-PR file/cost budget is exhausted before all security-relevant files are inspected, the gate NEVER returns \texttt{Exit 0}; it emits an explicit \texttt{Exit 3} incomplete-coverage verdict listing every unreviewed path.
-    \item \textbf{Quote-Anchored Code-Entity Lifecycle}: Findings are keyed by a normalized code-quote entity hash rather than line numbers, preserving persistent defect tracking across Push~2 rebases and line shifts while still recognizing genuine fixes.
+    \item \textbf{Base-commit configuration lock.} Review policy, exclusion globs and instruction files are read from the base commit. Changes to these files in the PR head are not applied as gate configuration.
+    \item \textbf{Input fencing and output sanitization.} The diff and PR description are passed to the model as escaped JSON inside a delimited data block, and the review output is stripped of CI workflow commands and links before it is posted.
+    \item \textbf{SARIF evidence fusion and risk ordering.} Static-analysis alerts in SARIF~2.1.0 format are checked against the current source and count as evidence for a finding independently of the model. Files are reviewed in an order given by a path heuristic that ranks directories such as \texttt{security} or \texttt{auth} first, then handler directories, then other Python files. This heuristic can be exploited: in the benchmark's budget-exhaustion cases the decoy files sit under \texttt{security/auth} paths and are ranked ahead of the vulnerable handler (Section~\ref{sec:conclusion}).
+    \item \textbf{Fail-closed coverage (\texttt{Exit 3}).} If the file budget runs out before every eligible file is reviewed, or a file or the policy cannot be parsed, the gate does not return \texttt{Exit 0}; it returns \texttt{Exit 3} and lists the unreviewed paths. \texttt{Exit 3} blocks the merge but does not imply that a vulnerability was found.
+    \item \textbf{Quote-anchored finding tracking.} Findings are keyed by a hash of the normalized code tokens of the flagged statement rather than by line number, so a finding can be matched on a later push after lines shift, and is marked resolved when the statement changes.
 \end{enumerate}
+Gates return \texttt{Exit 0} (pass), \texttt{Exit 1} (findings reported) or \texttt{Exit 3} (incomplete coverage).

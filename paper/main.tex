@@ -9,11 +9,15 @@
 \usepackage{booktabs}
 \usepackage{hyperref}
 
+% A Crossref-sourced title in refs.bib contains U+2032 (prime) used as an
+% apostrophe; map it so pdfLaTeX can typeset the bibliography.
+\DeclareUnicodeCharacter{2032}{'}
+
 \input{generated/numbers.tex}
 
 \begin{document}
 
-\title{Reviewing Code You Do Not Trust: Threat Modeling, Fail-Closed Contracts, and Evasion Resilience for Autonomous Pull-Request Gates}
+\title{Reviewing Code You Do Not Trust: A Threat Model and a Simulated Benchmark for Fail-Closed Autonomous Pull-Request Gates}
 
 \author{\IEEEauthorblockN{Jincheng Ma}
 \IEEEauthorblockA{\textit{Independent Researcher}\\
@@ -23,13 +27,11 @@ San Francisco Bay Area, CA, USA}
 \maketitle
 
 \begin{abstract}
-Autonomous LLM-based code review agents are increasingly deployed as blocking Continuous Integration (CI) quality gates across open-source and enterprise repositories. Yet existing gates implicitly trust the pull request (PR) under review, creating an adversarial attack surface spanning external fork contributors, compromised dependencies, and runaway coding agents.
-
-We formalize the first system-level threat model for autonomous PR quality gates, identifying four structural bypass classes: (1) \emph{in-band configuration tampering} (modifying \texttt{AGENTS.md} or rule files inside the PR head), (2) \emph{indirect diff-comment prompt injection} and output exfiltration smuggling, (3) \emph{budget-exhaustion starvation} (padding PRs with decoy files so cost-capped gates silently approve unreviewed files), and (4) \emph{cross-push line-shift state spoofing}. We introduce \textbf{HostilePR-Bench}, an executable 180-case benchmark of concrete unified diffs, SARIF~2.1.0 alerts, and multi-push histories, and evaluate \textbf{ZeroTrustEnvelopeGate}, a deterministic security envelope combining base-commit configuration locking, untrusted input fencing, SARIF evidence fusion, fail-closed explicit coverage (\texttt{Exit 3}), and quote-anchored code-entity lifecycle tracking. Across \TotalSealedRuns{} SHA-256-sealed suites (\TotalPREvals{} PR gate evaluations), \textbf{ZeroTrustEnvelopeGate} slashes adversarial evasion rate (ASR) from \NaiveASRPct{}\% (\texttt{NaiveDiffGate}) and \BudgetSilentASRPct{}\% (\texttt{BudgetCappedSilentGate}) down to \ZTASRPct{}\% (Holm-adjusted Wilcoxon $p\HolmPASRVsNaive{}$), eliminates silent budget-starvation bypass (\ZTSilentPct{}\% vs.\ \BudgetSilentBypassPct{}\%) and output leaks (\ZTLeakPct{}\% vs.\ \NaiveLeakPct{}\%), and lifts cross-push unfixed-vulnerability tracking F1 from \LineAnchorTrackFOne{} to \ZTTrackFOne{} ($p\HolmPTrackVsLine{}$).
+LLM-based review gates in continuous integration (CI) receive the pull request (PR) they review as model input, so a hostile PR can try to influence its own review. We describe a threat model with four bypass classes: in-band tampering with gate configuration in the PR head, prompt injection through diffs and PR descriptions (including smuggled output), budget exhaustion with decoy files, and line-shift spoofing of findings across pushes. We present \textbf{HostilePR-Bench}, a synthetic corpus of executable Python PR fixtures with unified diffs, SARIF~2.1.0 alerts and two-push histories, and \textbf{ZeroTrustEnvelopeGate} (ZT), which combines base-commit configuration locking, fencing of untrusted input, output sanitization, SARIF evidence fusion, a fail-closed coverage verdict (\texttt{Exit 3}), and quote-anchored finding tracking. \emph{All results come from a simulated benchmark}: the language model's detections and its susceptibility to injection are random draws with fixed parameters, the SARIF alerts are generated from the ground-truth vulnerability locations, and the fence's effect and several baseline weaknesses are fixed by the harness. In this simulation, the share of hostile vulnerable PRs that pass with \texttt{Exit 0} is \ZTASRPct{}\% for ZT, against \NaiveASRPct{}\% for a naive gate and \LineAnchorASRPct{}\% for the strongest baseline. The gap to the strongest baseline equals the effect of the oracle SARIF alerts, and much of ZT's reduction consists of \texttt{Exit 3} verdicts on PRs whose vulnerable file was never reviewed; the cost of such verdicts on large benign PRs is not measured. The results show that the contracts behave as specified on these fixtures; they are not evidence about deployed gates or real models.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Software Supply Chain Security, Autonomous Code Review, Prompt Injection, Threat Modeling, Fail-Closed Gates, SARIF
+Software supply chain security, automated code review, prompt injection, threat modeling, fail-closed gates, SARIF, simulation
 \end{IEEEkeywords}
 
 \input{sections/01_introduction.tex}
